@@ -1,4 +1,5 @@
-﻿using Microsoft.ServiceBus.Messaging;
+﻿using Azure.Messaging.ServiceBus;
+using Azure.Identity;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -10,33 +11,74 @@ namespace SessionQueue
 {
     class Program
     {
-        
-        static string connectionString = "[REPLACE-WITH-CONNECTION-STRING]";
+        // Service Bus namespace and queue name
+        // For Managed Identity authentication, use the fully qualified namespace
+        // Format: <namespace>.servicebus.windows.net
+        static string serviceBusNamespace = "[REPLACE-WITH-SERVICE-BUS-NAMESPACE]";
         static string queueName = "SBLab3Queue";
+
         static void Main(string[] args)
         {
             MainAsync().GetAwaiter().GetResult();
         }
+
         static async Task MainAsync()
         {
-            var factory = MessagingFactory.CreateFromConnectionString(connectionString);
-            //create a receiver on the queue
-            var receiver = factory.CreateQueueClient(queueName);
-            //create a sender on the queue
-            var sender = await factory.CreateMessageSenderAsync(queueName);
+            try
+            {
+                // Create a ServiceBusClient using DefaultAzureCredential (Managed Identity)
+                var credential = new DefaultAzureCredential();
+                var client = new ServiceBusClient(serviceBusNamespace, credential);
 
-            //send a message to queue
-            await sender.SendAsync(new BrokeredMessage("Hello World!") { MessageId = "deadbeef-dead-beef-dead-beef00000075", SessionId = "First" });
+                // Create a sender and receiver for the queue
+                var sender = client.CreateSender(queueName);
+                var receiver = client.CreateReceiver(queueName);
 
-            Thread.Sleep(10000);
-            var msg = receiver.ReceiveAsync().GetAwaiter().GetResult();
+                // Send a message to the queue with SessionId
+                var message = new ServiceBusMessage("Hello World!")
+                {
+                    MessageId = "deadbeef-dead-beef-dead-beef00000075",
+                    SessionId = "First"
+                };
 
-            Console.WriteLine("Receiving message - {0}", msg.MessageId);
+                Console.WriteLine("Sending message...");
+                await sender.SendMessageAsync(message);
 
-            await Task.WhenAny(
-                Task.Run(() => Console.ReadKey()),
-                Task.Delay(TimeSpan.FromSeconds(30))
-            );
+                // Wait a bit for the message to be processed
+                Thread.Sleep(10000);
+
+                // Receive the message from the queue
+                Console.WriteLine("Receiving message...");
+                var receivedMessage = await receiver.ReceiveMessageAsync();
+
+                if (receivedMessage != null)
+                {
+                    Console.WriteLine($"Receiving message - {receivedMessage.MessageId}");
+                    
+                    // Complete the message (remove from queue)
+                    await receiver.CompleteMessageAsync(receivedMessage);
+                }
+                else
+                {
+                    Console.WriteLine("No message received.");
+                }
+
+                // Keep the console open for a bit
+                await Task.WhenAny(
+                    Task.Run(() => Console.ReadKey()),
+                    Task.Delay(TimeSpan.FromSeconds(30))
+                );
+
+                // Clean up resources
+                await sender.CloseAsync();
+                await receiver.CloseAsync();
+                await client.DisposeAsync();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Exception: {ex.Message}");
+                Console.WriteLine($"Stack Trace: {ex.StackTrace}");
+            }
         }
     }
 }
