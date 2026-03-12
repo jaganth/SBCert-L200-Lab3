@@ -14,7 +14,7 @@ namespace SessionQueue
         // Service Bus namespace and queue name
         // For Managed Identity authentication, use the fully qualified namespace
         // Format: <namespace>.servicebus.windows.net
-        static string serviceBusNamespace = "[REPLACE-WITH-SERVICE-BUS-NAMESPACE]";
+        static string serviceBusNamespace = "[REPLACE-WITH-NAMESPACE].servicebus.windows.net";
         static string queueName = "SBLab3Queue";
 
         static void Main(string[] args)
